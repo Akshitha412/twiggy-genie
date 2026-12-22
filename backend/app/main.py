@@ -1,0 +1,99 @@
+import json, sqlite3, uuid
+from contextlib import asynccontextmanager
+from typing import Literal
+from fastapi import Depends, FastAPI, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from . import commerce, db
+from .auth import check_password, current_user, get_db, hash_password, make_token, secret
+from .domain.guardrails import normalize_allergens
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    secret()  # refuse to start without one
+    db.init()
+    yield
+
+app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+CITY_ALIASES = {"bangalore": "bengaluru", "bombay": "mumbai", "new delhi": "delhi", "madras": "chennai"}
+
+class Profile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"]
+    allergens: list[str]
+    city: str
+    budget: int = Field(gt=0, le=100000)
+
+class Signup(Profile):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+    address: str = Field(min_length=3, max_length=300)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+
+class Login(BaseModel):
+    email: str
+    password: str = Field(max_length=128)
+
+def create_user(con, p: Profile, email, password_hash, address, lat=None, lng=None) -> str:
+    try:
+        allergens = normalize_allergens(p.allergens)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    name = p.city.strip().lower()
+    centre = con.execute("select city, avg(lat) lat, avg(lng) lng from restaurants "
+                         "where lower(city) = ? group by city", (CITY_ALIASES.get(name, name),)).fetchone()
+    if centre is None:
+        raise HTTPException(422, f"Unsupported city: {p.city}")
+    user_id = str(uuid.uuid4())
+    try:
+        with con:
+            con.execute("insert into users (id,email,password_hash,diet,allergens,city,address,lat,lng,budget) "
+                        "values (?,?,?,?,?,?,?,?,?,?)",
+                        (user_id, email.lower(), password_hash, p.diet, json.dumps(allergens), centre["city"], address,
+                         centre["lat"] if lat is None else lat, centre["lng"] if lng is None else lng, p.budget))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Email already registered")
+    return user_id
+
+@app.get("/health")
+def health(con=Depends(get_db)):
+    return {"status": "ok", "dishes": con.execute("select count(*) from dishes").fetchone()[0]}
+
+@app.post("/api/eval/token")
+def eval_token(profile: Profile, con=Depends(get_db)):
+    # "!" is not a valid hash format, and the .invalid email cannot be used to log in.
+    user_id = create_user(con, profile, f"{uuid.uuid4()}@eval.invalid", "!", "City centre")
+    return {"token": make_token(user_id)}
+
+@app.post("/api/signup", status_code=201)
+def signup(body: Signup, con=Depends(get_db)):
+    if body.email.lower().endswith(".invalid"):
+        raise HTTPException(422, "Invalid email")
+    user_id = create_user(con, body, body.email, hash_password(body.password), body.address, body.lat, body.lng)
+    return {"token": make_token(user_id)}
+
+@app.post("/api/login")
+def login(body: Login, con=Depends(get_db)):
+    user = con.execute("select * from users where email = ?", (body.email.lower(),)).fetchone()
+    if user is None or user["password_hash"] == "!" or not check_password(body.password, user["password_hash"]):
+        raise HTTPException(401, "Wrong email or password")
+    return {"token": make_token(user["id"])}
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return {**{k: user[k] for k in ("diet", "city", "address", "budget")},
+            "allergens": json.loads(user["allergens"])}
+
+@app.get("/api/restaurants")
+def restaurants(q: str | None = None, cuisine: str | None = None, veg: bool | None = None,
+                max_price: int | None = None, min_rating: float | None = None, max_eta: int | None = None,
+                min_spice: int | None = None, limit: int = Query(10, ge=1, le=30),
+                user=Depends(current_user), con=Depends(get_db)):
+    return commerce.search(con, user, q, cuisine, veg, max_price, min_rating, max_eta, min_spice, limit)
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def get_menu(restaurant_id: str, user=Depends(current_user), con=Depends(get_db)):
+    result = commerce.menu(con, user, restaurant_id)
+    if result is None:
+        raise HTTPException(404, "Restaurant not found")
+    return result
