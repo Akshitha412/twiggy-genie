@@ -16,6 +16,9 @@ def init() -> None:
     try:
         if not con.execute("select 1 from sqlite_master where name = 'users'").fetchone():
             con.executescript("begin;\n" + (HERE / "schema.sql").read_text() + "\ncommit;")
+        # Extra limits stated in chat. Created on every start so existing volumes get it.
+        con.execute("create table if not exists cart_restrictions (user_id text primary key "
+                    "references users, diet text, allergens text not null)")
         if con.execute("select count(*) from dishes").fetchone()[0]:
             return
         with con:

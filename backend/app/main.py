@@ -1,9 +1,10 @@
-import json, sqlite3, uuid
+import asyncio, json, sqlite3, uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from . import commerce, db
+from . import commerce, db, orders, simulator
 from .auth import check_password, current_user, get_db, hash_password, make_token, secret
 from .domain.guardrails import normalize_allergens
 
@@ -11,7 +12,9 @@ from .domain.guardrails import normalize_allergens
 async def lifespan(_: FastAPI):
     secret()  # refuse to start without one
     db.init()
+    task = asyncio.create_task(simulator.run())
     yield
+    task.cancel()
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
 CITY_ALIASES = {"bangalore": "bengaluru", "bombay": "mumbai", "new delhi": "delhi", "madras": "chennai"}
@@ -97,3 +100,47 @@ def get_menu(restaurant_id: str, user=Depends(current_user), con=Depends(get_db)
     if result is None:
         raise HTTPException(404, "Restaurant not found")
     return result
+
+@app.exception_handler(orders.OrderError)
+def order_error(_, e: orders.OrderError):
+    status = 404 if e.code.endswith("NOT_FOUND") else 409
+    return JSONResponse({"error": e.code, "violations": e.violations}, status)
+
+class CartItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dish_id: str
+    qty: int = Field(1, ge=0, le=50)
+    replace_cart: bool = False
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] | None = None
+    avoid_allergens: list[str] = []
+
+class Placement(BaseModel):
+    confirmation_id: str
+
+@app.get("/api/cart")
+def view_cart(user=Depends(current_user), con=Depends(get_db)):
+    return orders.view_cart(con, user)
+
+@app.post("/api/cart/items")
+def add_to_cart(item: CartItem, user=Depends(current_user), con=Depends(get_db)):
+    return orders.add_to_cart(con, user, **item.model_dump())
+
+@app.delete("/api/cart", status_code=204)
+def clear_cart(user=Depends(current_user), con=Depends(get_db)):
+    orders.clear_cart(con, user)
+
+@app.post("/api/orders/preview")
+def preview_order(user=Depends(current_user), con=Depends(get_db)):
+    return orders.preview_order(con, user)
+
+@app.post("/api/orders")
+def place_order(body: Placement, user=Depends(current_user), con=Depends(get_db)):
+    return orders.place_order(con, user, body.confirmation_id)
+
+@app.get("/api/orders/{order_id}")
+def track_order(order_id: str, user=Depends(current_user), con=Depends(get_db)):
+    return orders.track_order(con, user, order_id)
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: str, user=Depends(current_user), con=Depends(get_db)):
+    return orders.cancel_order(con, user, order_id)
