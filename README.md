@@ -16,3 +16,7 @@ Send the returned token as `Authorization: Bearer <token>`. It lasts 24 hours.
 - `POST /api/orders/preview` returns a single-use `confirmation_id`, valid for 5 minutes.
 - `POST /api/orders` needs that id. Above Rs 2,000 it returns a second id and orders nothing yet.
 - Orders advance one stage every `SIM_STEP_SECONDS` (default 30).
+
+## MCP
+Endpoint: `http://localhost:8000/mcp` (Streamable HTTP). Send `Authorization: Bearer <token>`,
+using a token from `/api/eval/token`. To try it: `npx @modelcontextprotocol/inspector`.

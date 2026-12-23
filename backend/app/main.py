@@ -3,20 +3,39 @@ from contextlib import asynccontextmanager
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
+from starlette.routing import Route
 from pydantic import BaseModel, ConfigDict, Field
-from . import commerce, db, orders, simulator
-from .auth import check_password, current_user, get_db, hash_password, make_token, secret
+from . import commerce, db, mcp_server, orders, simulator
+from .auth import check_password, current_user, get_db, hash_password, make_token, secret, user_from_token
 from .domain.guardrails import normalize_allergens
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     secret()  # refuse to start without one
     db.init()
     task = asyncio.create_task(simulator.run())
-    yield
+    server, app.state.mcp_app = mcp_server.build_app()
+    async with server.session_manager.run():
+        yield
     task.cancel()
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+class McpEndpoint:
+    """Serves /mcp exactly (no redirect) and rejects bad tokens with HTTP 401."""
+    async def __call__(self, scope, receive, send):
+        header = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1")
+        scheme, _, token = header.partition(" ")
+        con = db.connect()
+        try:
+            user = user_from_token(con, token) if scheme.lower() == "bearer" else None
+        finally:
+            con.close()
+        if user is None:
+            response = JSONResponse({"error": "Invalid or missing token"}, 401, {"WWW-Authenticate": "Bearer"})
+            return await response(scope, receive, send)
+        await scope["app"].state.mcp_app(scope, receive, send)
+
+app.router.routes.append(Route("/mcp", McpEndpoint()))
 CITY_ALIASES = {"bangalore": "bengaluru", "bombay": "mumbai", "new delhi": "delhi", "madras": "chennai"}
 
 class Profile(BaseModel):

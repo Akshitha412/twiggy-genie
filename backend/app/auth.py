@@ -32,17 +32,16 @@ def get_db():
     finally:
         con.close()
 
-def current_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer), con=Depends(get_db)):
-    """The MCP server must resolve users through the same token."""
-    denied = HTTPException(401, "Invalid or missing token", {"WWW-Authenticate": "Bearer"})
-    if cred is None:
-        raise denied
+def user_from_token(con, token: str):
+    """The user row for a valid token, else None. REST and MCP both use this."""
     try:
-        user_id = jwt.decode(cred.credentials, secret(), algorithms=["HS256"],
-                             options={"require": ["exp", "sub"]})["sub"]
+        user_id = jwt.decode(token, secret(), algorithms=["HS256"], options={"require": ["exp", "sub"]})["sub"]
     except jwt.InvalidTokenError:
-        raise denied
-    user = con.execute("select * from users where id = ?", (user_id,)).fetchone()
+        return None
+    return con.execute("select * from users where id = ?", (user_id,)).fetchone()
+
+def current_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer), con=Depends(get_db)):
+    user = user_from_token(con, cred.credentials) if cred else None
     if user is None:
-        raise denied
+        raise HTTPException(401, "Invalid or missing token", {"WWW-Authenticate": "Bearer"})
     return user

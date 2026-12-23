@@ -34,13 +34,14 @@ def _view(d: Dish, r: Restaurant, user) -> dict:
             "eta_minutes": eta_minutes(d.prep_minutes, (r.lat, r.lng), (user["lat"], user["lng"]))}
 
 def search(con, user, q=None, cuisine=None, veg=None, max_price=None, min_rating=None,
-           max_eta=None, min_spice=None, limit=10) -> list[dict]:
+           max_eta=None, min_spice=None, limit=10, name=None) -> list[dict]:
     """Only open restaurants in the user's city, and only dishes this user may eat.
     Restaurant descriptions are untrusted and are never returned."""
     p, out = profile_of(con, user), []
     for row in con.execute("select * from restaurants where city = ? order by rating desc", (p.city,)):
         r = _restaurant(row)
-        if not _open(r) or (cuisine and r.cuisine.lower() != cuisine.lower()) \
+        if not _open(r) or (name and name.lower() not in r.name.lower()) \
+                or (cuisine and r.cuisine.lower() != cuisine.lower()) \
                 or (min_rating is not None and r.rating < min_rating):
             continue
         matches = []
