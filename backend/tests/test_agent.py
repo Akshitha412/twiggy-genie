@@ -28,3 +28,12 @@ def test_restrictions_from_chat():
     s = {"avoid": set(), "diet": None, "cap": None}
     agent.restrictions("Jain food under ₹300, no peanuts, gluten-free", s)
     assert s == {"avoid": {"peanut", "gluten"}, "diet": "jain", "cap": 300}
+
+def test_every_allergen_in_a_list_is_caught():
+    for text, want in [("allergic to peanuts and dairy", {"peanut", "dairy"}),
+                       ("no soy, gluten or eggs please", {"soy", "gluten", "egg"}),
+                       ("I have peanut and soy allergies", {"peanut", "soy"}),
+                       ("without nuts", {"peanut", "tree_nut"})]:
+        s = {"avoid": set(), "diet": None, "cap": None}
+        agent.restrictions(text, s)
+        assert s["avoid"] == want, text
