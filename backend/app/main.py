@@ -185,3 +185,26 @@ def chat(body: Message, user=Depends(current_user), cred: HTTPAuthorizationCrede
             logging.exception("chat failed")
             yield json.dumps({"type": "reply", "text": "Genie is unavailable right now. Please try again."}) + "\n"
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+@app.get("/api/orders/{order_id}/events")
+def order_events(order_id: str, user=Depends(current_user), con=Depends(get_db)):
+    """Server-Sent Events: one message per status change, closed when the order is finished."""
+    orders.track_order(con, user, order_id)  # 404 before streaming if it isn't this user's order
+
+    async def stream():
+        last, quiet = None, 0
+        while True:
+            own = db.connect()
+            try:
+                order = orders.track_order(own, user, order_id)
+            finally:
+                own.close()
+            if order["status"] != last:
+                last, quiet = order["status"], 0
+                yield f"data: {json.dumps(order)}\n\n"
+                if last in ("DELIVERED", "CANCELLED"):
+                    return
+            elif (quiet := quiet + 1) % 15 == 0:
+                yield ": keep-alive\n\n"
+            await asyncio.sleep(1)
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

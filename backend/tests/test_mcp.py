@@ -55,3 +55,18 @@ def test_full_order_over_mcp(server, mode):
                 done = await call("cancel_order", order_id=placed["order_id"])
                 assert done.structured_content["status"] == "CANCELLED"
     asyncio.run(run())
+
+def test_order_events_stream(server):
+    h = {"Authorization": f"Bearer {token(server)}"}
+    dish = httpx2.get(f"{server}/api/restaurants", headers=h).json()[0]["dishes"][0]["dish_id"]
+    httpx2.post(f"{server}/api/cart/items", headers=h, json={"dish_id": dish})
+    cid = httpx2.post(f"{server}/api/orders/preview", headers=h).json()["confirmation_id"]
+    oid = httpx2.post(f"{server}/api/orders", headers=h, json={"confirmation_id": cid}).json()["order_id"]
+    url = f"{server}/api/orders/{oid}/events"
+    other = {"Authorization": f"Bearer {token(server)}"}
+    assert httpx2.get(url, headers=other).status_code == 404
+    with httpx2.stream("GET", url, headers=h, timeout=15) as r:
+        lines = (line for line in r.iter_lines() if line.startswith("data: "))
+        assert '"PLACED"' in next(lines)
+        httpx2.post(f"{server}/api/orders/{oid}/cancel", headers=h)
+        assert '"CANCELLED"' in next(lines)

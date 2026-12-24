@@ -37,14 +37,19 @@ function cart(c){const box=$("cart");box.textContent="";if(!c.items.length){box.
    cart(d);chips($("quick"),d.items.length?[["Review order",()=>ask("checkout")]]:[])};
   el("button","−",q,"small").onclick=()=>set(i.qty-1);el("span"," "+i.qty+" ",q);el("button","+",q,"small").onclick=()=>set(i.qty+1)}
  el("div",`Total ₹${c.total}`,box);el("div",`About ${c.eta_minutes} min`,box)}
-let timer;
-function track(id){clearInterval(timer);const steps=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"];
- const show=async()=>{const r=await api("/api/orders/"+id);if(!r.ok)return clearInterval(timer);const o=await r.json(),box=$("track"),at=steps.indexOf(o.status);box.textContent="";
-  if(at<0){el("strong","Order cancelled",box);return clearInterval(timer)}
-  steps.forEach((s,n)=>el("span",s.toLowerCase().replaceAll("_"," "),box,n<=at?"on":""));
-  if(at<2)el("button","Cancel order",box,"small").onclick=async()=>{await api(`/api/orders/${id}/cancel`,{});show()};
-  if(at==4)clearInterval(timer)};
- show();timer=setInterval(show,5000)}
+let live;
+async function track(id){live?.abort();const mine=live=new AbortController();
+ const steps=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"],name=s=>s.toLowerCase().replaceAll("_"," ");let last,buf="";
+ const show=o=>{const box=$("track"),at=steps.indexOf(o.status);box.textContent="";
+  if(last&&last!=o.status)say("Order update: "+name(o.status));last=o.status;
+  if(at<0)return el("strong","Order cancelled",box);
+  steps.forEach((s,n)=>el("span",name(s),box,n<=at?"on":""));
+  if(at<2)el("button","Cancel order",box,"small").onclick=()=>api(`/api/orders/${id}/cancel`,{})};
+ try{const r=await fetch(`/api/orders/${id}/events`,{headers:{Authorization:"Bearer "+token},signal:mine.signal});if(!r.ok)return;
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();
+  for(;;){const{value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split("\n\n");buf=parts.pop();
+   for(const m of parts)if(m.startsWith("data: "))show(JSON.parse(m.slice(6)))}
+ }catch(e){if(!mine.signal.aborted)say("Live tracking stopped. Type: track my order")}}
 function answer(text){say(text);
  chips($("quick"),/Reply yes|Say yes again/.test(text)?[["Yes, place it",()=>ask("yes")],["Not yet",()=>chips($("quick"),[])]]:[]);
  const id=text.match(/Order placed\. ID ([0-9a-f-]{36})/);if(id)track(id[1]);

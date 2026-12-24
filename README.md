@@ -48,3 +48,5 @@ The "refuse or alternative" check matches words in the reply, so it is lenient.
 - `ENFORCE_HOURS=false` on the live server; restaurants with `is_open=false` are still refused.
 - Chat history is in memory. Replies arrive whole; tool calls stream as they happen.
 - The eval token endpoint is public, as the test contract requires.
+
+Live order tracking: status changes are pushed over Server-Sent Events (GET /api/orders/{id}/events).
