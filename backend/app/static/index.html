@@ -64,7 +64,8 @@ for(const b of document.querySelectorAll("[data-to]"))b.onclick=async()=>{
  const body=to=="login"?{email:v("email"),password:v("password")}:to=="signup"?{...profile,email:v("email"),password:v("password"),address:v("address")}:profile;
  const r=await fetch("/api/"+to,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json();
  if(!r.ok)return say(Array.isArray(d.detail)?"Please check: "+[...new Set(d.detail.map(x=>({email:"a valid email",password:"a password of 8 or more characters",address:"your delivery address",budget:"a budget above 0"})[x.loc.at(-1)]||x.loc.at(-1)))].join(", ")+".":String(d.detail));
- token=d.token;$("auth").hidden=true;$("bar").hidden=false;$("log").textContent="";say("What would you like to eat?")};
+ token=d.token;$("auth").hidden=true;$("bar").hidden=false;$("log").textContent="";say("What would you like to eat?");
+ const u=await(await api("/api/usual")).json();if(u)chips($("quick"),[["Your usual from "+u.restaurant+"?",()=>ask("my usual")]])};
 async function send(){const text=$("text").value.trim();if(!text||$("send").disabled)return;$("text").value="";say(text,"me");chips($("quick"),[]);$("send").disabled=true;const wait=el("p","Genie is thinking…",$("log"),"tool");
  try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({message:text})});
   if(!r.ok)throw Error(r.status);const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";

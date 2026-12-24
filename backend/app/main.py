@@ -16,6 +16,7 @@ from .domain.guardrails import normalize_allergens
 async def lifespan(app: FastAPI):
     secret()  # refuse to start without one
     db.init()
+    seed_demo_user()
     task = asyncio.create_task(simulator.run())
     server, app.state.mcp_app = mcp_server.build_app()
     async with server.session_manager.run():
@@ -79,6 +80,18 @@ def create_user(con, p: Profile, email, password_hash, address, lat=None, lng=No
     except sqlite3.IntegrityError:
         raise HTTPException(409, "Email already registered")
     return user_id
+
+DEMO_EMAIL, DEMO_PASSWORD = "demo@twiggygenie.app", "demo-password-123"  # public on purpose
+
+def seed_demo_user():
+    """Recreated on start, because the free host loses its database on restart."""
+    con = db.connect()
+    try:
+        if not con.execute("select 1 from users where email = ?", (DEMO_EMAIL,)).fetchone():
+            profile = Profile(diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+            create_user(con, profile, DEMO_EMAIL, hash_password(DEMO_PASSWORD), "12 MG Road")
+    finally:
+        con.close()
 
 @app.get("/health")
 def health(con=Depends(get_db)):
@@ -175,11 +188,13 @@ class Message(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
 
 @app.post("/api/chat")
-def chat(body: Message, user=Depends(current_user), cred: HTTPAuthorizationCredentials = Depends(bearer)):
+def chat(body: Message, user=Depends(current_user), cred: HTTPAuthorizationCredentials = Depends(bearer),
+         con=Depends(get_db)):
+    past = orders.usual(con, user)
     async def stream():
         try:
             async for event in agent.chat(user["id"], cred.credentials, body.message,
-                                          f"city {user['city']}, diet {user['diet']}, allergies {user['allergens']}"):
+                                          f"city {user['city']}, diet {user['diet']}, allergies {user['allergens']}", past):
                 yield json.dumps(event) + "\n"
         except Exception:
             logging.exception("chat failed")
@@ -208,3 +223,7 @@ def order_events(order_id: str, user=Depends(current_user), con=Depends(get_db))
                 yield ": keep-alive\n\n"
             await asyncio.sleep(1)
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+@app.get("/api/usual")
+def get_usual(user=Depends(current_user), con=Depends(get_db)):
+    return orders.usual(con, user)

@@ -49,4 +49,28 @@ The "refuse or alternative" check matches words in the reply, so it is lenient.
 - Chat history is in memory. Replies arrive whole; tool calls stream as they happen.
 - The eval token endpoint is public, as the test contract requires.
 
+Preference memory: say "my usual" to repeat your most frequent order; safety checks and "yes" still apply.
+
 Live order tracking: status changes are pushed over Server-Sent Events (GET /api/orders/{id}/events).
+
+## Test login
+`demo@twiggygenie.app` / `demo-password-123` (vegetarian, peanut allergy, Bengaluru). Shared by all visitors.
+
+## Feature status
+| Feature | Status |
+|---|---|
+| M1 sign-up, log-in, profile | Done |
+| M2 search, carts, order lifecycle | Done |
+| M3 MCP server, 8 tools | Done, checked with MCP Inspector |
+| M4 Genie agent | Done; see eval failures |
+| M5 guardrails in code | Done, with tests |
+| M6 evals | Done; numbers predate the later allergy, search and "usual" changes |
+| G1 streaming | Partial: tool calls stream, reply text arrives whole |
+| G2 usual order, G3 SSE tracking | Done |
+| Bonus: voice (Chrome), Hinglish | Built |
+| Group orders, weather or time suggestions | Not built |
+
+## AI usage log
+- Claude (Anthropic): generated most of the code, tests and documents, and helped debug from my logs and screenshots.
+- My work: local setup, running tests and evals, deployment on Render, manual testing.
+- The app itself uses a Groq-hosted model for the Genie chat.

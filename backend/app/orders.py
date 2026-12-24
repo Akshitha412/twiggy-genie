@@ -158,3 +158,15 @@ def cancel_order(con, user, order_id: str) -> dict:
     if not done:
         raise OrderError("CANNOT_CANCEL", [order["status"]])
     return order
+
+def usual(con, user) -> dict | None:
+    """The order this user has repeated most (latest wins a tie). Cancelled orders don't count."""
+    rows = con.execute("select o.items, o.restaurant_id, r.name from orders o join restaurants r "
+                       "on r.id = o.restaurant_id where o.user_id = ? and o.status != 'CANCELLED' "
+                       "order by o.created_at, o.rowid", (user["id"],))
+    seen = {}
+    for n, row in enumerate(rows):
+        items = json.loads(row["items"])
+        key = (row["restaurant_id"], tuple(sorted((i["dish_id"], i["qty"]) for i in items)))
+        seen[key] = (seen.get(key, (0,))[0] + 1, n, {"restaurant": row["name"], "items": items})
+    return max(seen.values(), key=lambda v: v[:2])[2] if seen else None

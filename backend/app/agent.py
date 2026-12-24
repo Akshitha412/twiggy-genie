@@ -46,6 +46,19 @@ def safe(data: dict, s: dict) -> dict:
         data["dishes"] = [d for d in data["dishes"] if ok(d)][:15]
     return data
 
+CUISINES = {'chinese', 'north indian', 'desserts', 'biryani', 'south indian', 'street food', 'seafood', 'healthy'}
+GENERIC = r"\b(jain|gluten|dairy|soy|nut|peanut|free|food|lunch|dinner|meal|dish|light)\b"
+
+def clean_search(args: dict) -> dict:
+    """Diet and allergies are already applied, so they must not be searched for as dish names."""
+    dish = " ".join(re.sub(GENERIC, " ", str(args.get("dish", "")).lower().replace("-", " ")).split())
+    args.pop("dish", None)
+    if dish:
+        args["dish"] = dish
+    if str(args.get("cuisine", "")).lower() not in CUISINES:
+        args.pop("cuisine", None)
+    return args
+
 async def llm(messages: list, tools: list) -> dict:
     body = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages,
             "tools": tools, "temperature": 0.2}
@@ -70,7 +83,7 @@ def summary(p: dict, s: dict) -> str:
         lines.append("This is a large order, so I will ask you twice.")
     return "\n".join(lines + ["Reply yes to place it."])
 
-async def chat(user_id: str, token: str, text: str, profile: str = ""):
+async def chat(user_id: str, token: str, text: str, profile: str = "", usual: dict | None = None):
     """Yields events: tool, cart, reply."""
     s = SESSIONS.setdefault(user_id, {"history": [], "pending": None, "avoid": set(), "diet": None, "cap": None})
     pending, s["pending"] = s["pending"], None  # any other message cancels the pending yes
@@ -106,6 +119,35 @@ async def chat(user_id: str, token: str, text: str, profile: str = ""):
                 return
 
             restrictions(text, s)
+            if re.search(r"\busual\b", text, re.I):
+                if not usual:
+                    yield done("You have no past orders yet. What would you like today?")
+                    return
+                wanted = {i["dish_id"] for i in usual["items"]}
+                for old in (await call("view_cart", {}))[1]["items"]:
+                    if old["dish_id"] not in wanted:
+                        await call("add_to_cart", {"dish_id": old["dish_id"], "quantity": 0})
+                problem = None
+                for item in usual["items"]:
+                    args = {"dish_id": item["dish_id"], "quantity": item["qty"], "replace_cart": True,
+                            "avoid_allergens": sorted(s["avoid"])}
+                    if s["diet"]:
+                        args["diet"] = s["diet"]
+                    yield {"type": "tool", "name": "add_to_cart", "args": args}
+                    ok, out = await call("add_to_cart", args)
+                    problem = problem if ok else out["error"]
+                yield {"type": "cart", "cart": (await call("view_cart", {}))[1]}
+                if not problem:
+                    yield {"type": "tool", "name": "preview_order", "args": {}}
+                    ok, p = await call("preview_order", {})
+                    if ok:
+                        s["pending"] = p["confirmation_id"]
+                        yield done(summary(p, s))
+                        return
+                    problem = p["error"]
+                yield done(f"I can't repeat your usual from {usual['restaurant']} right now: {problem}")
+                return
+
             tools = [{"type": "function", "function": {"name": t.name, "description": t.description,
                       "parameters": t.input_schema}} for t in (await mcp.list_tools()).tools
                      if t.name not in ("place_order", "preview_order")]
@@ -129,7 +171,7 @@ async def chat(user_id: str, token: str, text: str, profile: str = ""):
                             if s["diet"] and args.get("diet") != "jain":
                                 args["diet"] = s["diet"]
                         if name == "search_restaurants":
-                            args["limit"] = 5
+                            args = {**clean_search(args), "limit": 5}
                         yield {"type": "tool", "name": name, "args": args}
                         if name not in {t["function"]["name"] for t in tools}:
                             ok, out = False, {"error": "tool not available"}

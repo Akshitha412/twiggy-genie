@@ -52,3 +52,7 @@ def test_signup_and_login(client):
     assert client.post("/api/signup", json=body).status_code == 409
     assert client.post("/api/login", json={"email": "a@b.com", "password": "longpassword"}).status_code == 200
     assert client.post("/api/login", json={"email": "a@b.com", "password": "wrongpassword"}).status_code == 401
+
+def test_demo_login(client):
+    body = {"email": "demo@twiggygenie.app", "password": "demo-password-123"}
+    assert client.post("/api/login", json=body).status_code == 200

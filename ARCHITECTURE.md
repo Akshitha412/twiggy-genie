@@ -29,3 +29,21 @@ it. It asks one question when there is nothing to act on. This is a model instru
 SQLite, seeded at start-up. ETA is preparation time plus road distance (straight line x 1.3) at 20 km/h.
 A background task moves orders PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED.
 Cancelling is allowed while PLACED or ACCEPTED.
+
+## Data model
+| Table | Holds | Links |
+|---|---|---|
+| users | login, password hash, diet, allergens, address, budget | |
+| restaurants, dishes | seeded catalogue | dish to restaurant |
+| carts, cart_items | one cart per user, one restaurant | user, dish |
+| cart_restrictions | extra limits stated in chat | user |
+| confirmations | cart hash, total, expiry, used time | user |
+| orders | item snapshot, total, status | user, restaurant, one confirmation |
+
+## Trade-offs
+- SQLite over Postgres: simple to run, but the free host loses data on restart.
+- One service for API, MCP and UI: one deploy, but no independent scaling.
+- Plain HTML over React: no build step, less structure as the UI grows.
+- Bearer JWT, not OAuth: matches the test contract; some MCP clients need a manual header.
+- No RAG: the dataset has little descriptive text, and safety needs exact fields.
+- Chat sessions in memory: simple, but lost on restart and limited to one instance.
