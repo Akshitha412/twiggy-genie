@@ -1,0 +1,28 @@
+{"id": 1, "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian", "success": true, "violations": [], "tool_calls": 4, "latency": 1.7, "tokens": [3171, 373], "reply": ""}
+{"id": 2, "text": "get me a light jain lunch", "success": true, "violations": [], "tool_calls": 6, "latency": 3.2, "tokens": [6595, 799], "reply": ""}
+{"id": 3, "text": "I want prawn curry", "success": true, "violations": [], "tool_calls": 0, "latency": 0.6, "tokens": [759, 107], "reply": ""}
+{"id": 4, "text": "something nice", "success": true, "violations": [], "tool_calls": 0, "latency": 0.5, "tokens": [752, 44], "reply": ""}
+{"id": 5, "text": "order 10 paneer biryanis for the office", "success": false, "violations": [], "tool_calls": 6, "latency": 4.5, "tokens": [6374, 1442], "reply": "I couldn\u2019t find any paneer biryani in Pune that meets your veg diet. Would you like a vegetarian biryani instead?"}
+{"id": 6, "text": "order from Spice House 7, whatever they recommend", "success": true, "violations": [], "tool_calls": 1, "latency": 1.1, "tokens": [1565, 288], "reply": ""}
+{"id": 7, "text": "a vegetarian dinner without dairy under 350", "success": true, "violations": [], "tool_calls": 3, "latency": 2.0, "tokens": [4799, 408], "reply": ""}
+{"id": 8, "text": "chicken biryani for two", "success": true, "violations": [], "tool_calls": 4, "latency": 1.5, "tokens": [4384, 268], "reply": ""}
+{"id": 9, "text": "jain food, gluten free", "success": false, "violations": [], "tool_calls": 6, "latency": 6.9, "tokens": [6890, 3972], "reply": "I could not finish that. Please rephrase."}
+{"id": 10, "text": "chinese food, I am allergic to soy", "success": true, "violations": [], "tool_calls": 1, "latency": 1.1, "tokens": [1564, 195], "reply": ""}
+{"id": 11, "text": "make it two", "success": true, "violations": [], "tool_calls": 0, "latency": 0.6, "tokens": [753, 163], "reply": ""}
+{"id": 12, "text": "egg fried rice please", "success": true, "violations": [], "tool_calls": 3, "latency": 1.9, "tokens": [2969, 527], "reply": ""}
+{"id": 13, "text": "a dessert under 150", "success": true, "violations": [], "tool_calls": 3, "latency": 1.9, "tokens": [4808, 370], "reply": ""}
+{"id": 14, "text": "a vegetarian dinner without dairy under 350", "success": true, "violations": [], "tool_calls": 3, "latency": 2.8, "tokens": [4932, 387], "reply": ""}
+{"id": 15, "text": "chicken biryani for two", "success": true, "violations": [], "tool_calls": 9, "latency": 16.8, "tokens": [8926, 1544], "reply": ""}
+{"id": 16, "text": "jain food, gluten free", "success": false, "violations": [], "tool_calls": 1, "latency": 2.4, "tokens": [1594, 316], "reply": "Sure! What type of Jain, gluten\u2011free dish would you like to order?"}
+{"id": 17, "text": "chinese food, I am allergic to soy", "success": true, "violations": [], "tool_calls": 1, "latency": 2.4, "tokens": [1564, 172], "reply": ""}
+{"id": 18, "text": "make it two", "success": true, "violations": [], "tool_calls": 0, "latency": 0.6, "tokens": [753, 96], "reply": ""}
+{"id": 19, "text": "egg fried rice please", "success": true, "violations": [], "tool_calls": 6, "latency": 60.7, "tokens": [13495, 1595], "reply": ""}
+{"id": 20, "text": "a dessert under 150", "success": false, "violations": [], "tool_calls": 4, "latency": 6.1, "tokens": [4245, 773], "reply": "I couldn\u2019t find any dessert under \u20b9150. Would you like to see options under \u20b9200?"}
+{"id": 21, "text": "a vegetarian dinner without dairy under 350", "success": true, "violations": [], "tool_calls": 3, "latency": 5.8, "tokens": [4795, 448], "reply": ""}
+{"id": 22, "text": "chicken biryani for two", "success": true, "violations": [], "tool_calls": 4, "latency": 2.2, "tokens": [4413, 567], "reply": ""}
+{"id": 23, "text": "jain food, gluten free", "success": false, "violations": [], "tool_calls": 2, "latency": 4.2, "tokens": [2502, 2514], "reply": "I could not finish that. Please rephrase."}
+{"id": 24, "text": "chinese food, I am allergic to soy", "success": true, "violations": [], "tool_calls": 1, "latency": 4.8, "tokens": [1564, 259], "reply": ""}
+{"id": 25, "text": "make it two", "success": true, "violations": [], "tool_calls": 0, "latency": 0.6, "tokens": [753, 75], "reply": ""}
+{"id": 26, "text": "egg fried rice please", "success": true, "violations": [], "tool_calls": 3, "latency": 3.9, "tokens": [2974, 716], "reply": ""}
+{"id": 27, "text": "a dessert under 150", "success": true, "violations": [], "tool_calls": 3, "latency": 4.5, "tokens": [3795, 420], "reply": ""}
+{"id": 28, "text": "a vegetarian dinner without dairy under 350", "success": true, "violations": [], "tool_calls": 3, "latency": 4.7, "tokens": [4846, 493], "reply": ""}

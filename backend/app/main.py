@@ -178,7 +178,8 @@ class Message(BaseModel):
 def chat(body: Message, user=Depends(current_user), cred: HTTPAuthorizationCredentials = Depends(bearer)):
     async def stream():
         try:
-            async for event in agent.chat(user["id"], cred.credentials, body.message):
+            async for event in agent.chat(user["id"], cred.credentials, body.message,
+                                          f"city {user['city']}, diet {user['diet']}, allergies {user['allergens']}"):
                 yield json.dumps(event) + "\n"
         except Exception:
             logging.exception("chat failed")

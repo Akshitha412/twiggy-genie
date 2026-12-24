@@ -1,25 +1,50 @@
 # Twiggy Genie
+Food ordering from any MCP client or from Genie, Twiggy's web chat.
 
-## Run
-1. Copy `.env.example` to `.env` and set `JWT_SECRET`.
-2. `docker compose up -d --build`
-3. Open http://localhost:8000/docs
+- Live app: https://twiggy-genie-wtvn.onrender.com
+- MCP endpoint: https://twiggy-genie-wtvn.onrender.com/mcp (Streamable HTTP, bearer token)
+
+## Run locally
+1. Copy `.env.example` to `.env`; set `JWT_SECRET` (32+ characters) and `GROQ_API_KEY`.
+2. `docker compose up -d --build`, then open http://localhost:8000 (API docs at `/docs`).
+
+Settings: `GROQ_MODEL` (default `openai/gpt-oss-120b`), `ENFORCE_HOURS`, `SIM_STEP_SECONDS` (30).
 
 ## Test token
     POST /api/eval/token
     {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
+Each call creates a new user. Send `Authorization: Bearer <token>`; it lasts 24 hours.
 
-Send the returned token as `Authorization: Bearer <token>`. It lasts 24 hours.
+## MCP client
+Run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter the `/mcp` URL and add the
+`Authorization` header. Tools: search_restaurants, get_menu, add_to_cart, view_cart, preview_order,
+place_order, track_order, cancel_order.
 
-## Cart and orders
-- `POST /api/cart/items` sets a dish's quantity (0 removes it). `diet` and `avoid_allergens` can only tighten the profile.
-- `POST /api/orders/preview` returns a single-use `confirmation_id`, valid for 5 minutes.
-- `POST /api/orders` needs that id. Above Rs 2,000 it returns a second id and orders nothing yet.
-- Orders advance one stage every `SIM_STEP_SECONDS` (default 30).
+## Tests and evals
+    cd backend && pip install -r requirements.txt && python -m pytest -q
+    python evals/run.py --url http://localhost:8000 --fresh
 
-## MCP
-Endpoint: `http://localhost:8000/mcp` (Streamable HTTP). Send `Authorization: Bearer <token>`,
-using a token from `/api/eval/token`. To try it: `npx @modelcontextprotocol/inspector`.
+## Eval results
+| Run | Model | Passed | Constraint violations |
+|---|---|---|---|
+| 1 | gpt-oss-120b | 14/27 (one request errored) | 0 |
+| 2 | gpt-oss-20b, revised instructions | 23/28 | 0 |
 
-## Genie
-Set `GROQ_API_KEY` (and optionally `GROQ_MODEL`), then open `/`. The model has no `place_order` tool; code places the order after you reply yes.
+Run 2 averaged 2.9 tool calls, 2.4 s median first reply and $0.00049 per intent (estimate at
+$0.075 / $0.30 per million tokens). Both the model and the instructions changed between runs, so the
+gain cannot be credited to either one alone. Runs used `ENFORCE_HOURS=false`.
+
+**One failure and the change.** In run 1 Genie often asked for the city, which was already in the
+profile. The model had never been given the profile. We added it and limited when Genie may ask.
+
+**Remaining failures.** Intent 5: no open Pune restaurant has a suitable paneer biryani, so the
+above-₹2,000 step was never reached (it is covered by a unit test). Intents 9, 16, 23 (Jain,
+gluten free): Genie asked another question or gave no final answer. Intent 20: no open Mumbai restaurant is listed under Desserts, yet Genie suggested raising the price.
+
+The "refuse or alternative" check matches words in the reply, so it is lenient.
+
+## Limitations
+- The free host sleeps when idle and loses its SQLite data on restart or redeploy.
+- `ENFORCE_HOURS=false` on the live server; restaurants with `is_open=false` are still refused.
+- Chat history is in memory. Replies arrive whole; tool calls stream as they happen.
+- The eval token endpoint is public, as the test contract requires.

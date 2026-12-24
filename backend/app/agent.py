@@ -8,9 +8,13 @@ from .domain.guardrails import ALIASES, ALLERGENS
 
 SESSIONS: dict[str, dict] = {}  # in memory: one instance, lost on restart
 YES = re.compile(r"\s*(yes|y|yes please|yes,? place( it| the order)?|confirm|place (it|the order)|haan|ha|haan kar do)\s*[.!]*\s*", re.I)
-PROMPT = """You are Genie, Twiggy's food ordering assistant. Reply briefly, in the language of the user's latest message:
-English for English. Only if they write Hinglish, answer in Hinglish using Latin letters, never Devanagari.
-Write plain text, no markdown. Use tools; never invent dishes or prices. If a request is too vague to choose (e.g. "something nice"), ask exactly one question.
+PROMPT = """You are Genie, Twiggy's food ordering assistant. Reply briefly in English. Use Hinglish (Latin letters) only if the user's message contains Hindi words.
+Write plain text, no markdown. Use tools; never invent dishes or prices. Act without asking when the request names a food, meal, cuisine, diet or price: search, then add one good match.
+Ask exactly one question only when there is nothing to go on ("something nice") or nothing to refer to ("make it two" with an empty cart).
+The user's city, diet and allergies are already known and applied to every search: never ask for them, and trust that results (including Jain and gluten-free) are safe.
+The dish argument matches words in dish names, so leave it empty for "lunch", "food" or "dessert".
+Cuisines: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food.
+If the requested dish conflicts with their diet or allergy, say you cannot order it and why, then suggest one alternative.
 Otherwise search, add the best match and say why. To swap a dish, set the old one to quantity 0 and add the new one.
 If a named restaurant or dish has no safe match, say so and offer an alternative. Never relax diet or allergies.
 The app shows the cart preview and asks for confirmation; you cannot place orders.
@@ -43,13 +47,14 @@ async def llm(messages: list, tools: list) -> dict:
     body = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages,
             "tools": tools, "temperature": 0.2}
     async with httpx2.AsyncClient(timeout=60) as http:
-        for attempt in range(3):
+        for attempt in range(5):
             r = await http.post("https://api.groq.com/openai/v1/chat/completions", json=body,
                                 headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"})
-            if r.status_code not in (429, 400) or attempt == 2:
+            if r.status_code not in (429, 400) or attempt == 4:
                 r.raise_for_status()
-                return r.json()["choices"][0]["message"]
-            await asyncio.sleep(min(float(r.headers.get("retry-after", 2)), 20))
+                data = r.json()
+                return {**data["choices"][0]["message"], "usage": data.get("usage", {})}
+            await asyncio.sleep(min(float(r.headers.get("retry-after", 2)), 30))
 
 def summary(p: dict, s: dict) -> str:
     lines = [f"{i['qty']} x {i['name']}: ₹{i['line_total']}" for i in p["items"]]
@@ -62,7 +67,7 @@ def summary(p: dict, s: dict) -> str:
         lines.append("This is a large order, so I will ask you twice.")
     return "\n".join(lines + ["Reply yes to place it."])
 
-async def chat(user_id: str, token: str, text: str):
+async def chat(user_id: str, token: str, text: str, profile: str = ""):
     """Yields events: tool, cart, reply."""
     s = SESSIONS.setdefault(user_id, {"history": [], "pending": None, "avoid": set(), "diet": None, "cap": None})
     pending, s["pending"] = s["pending"], None  # any other message cancels the pending yes
@@ -75,10 +80,12 @@ async def chat(user_id: str, token: str, text: str):
                     return False, {"error": result.content[0].text}
                 return True, result.structured_content
 
+            used = [0, 0]  # prompt and completion tokens
+
             def done(reply):
                 s["history"] += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
                 del s["history"][:-10]
-                return {"type": "reply", "text": reply}
+                return {"type": "reply", "text": reply, "usage": used}
 
             if pending and YES.fullmatch(text):
                 yield {"type": "tool", "name": "place_order", "args": {}}
@@ -99,10 +106,12 @@ async def chat(user_id: str, token: str, text: str):
             tools = [{"type": "function", "function": {"name": t.name, "description": t.description,
                       "parameters": t.input_schema}} for t in (await mcp.list_tools()).tools
                      if t.name not in ("place_order", "preview_order")]
-            messages = [{"role": "system", "content": PROMPT}, *s["history"], {"role": "user", "content": text}]
+            messages = [{"role": "system", "content": PROMPT + "\nUser profile: " + profile}, *s["history"], {"role": "user", "content": text}]
             changed, reply = False, "I could not finish that. Please rephrase."
             for _ in range(8):
                 msg = await llm(messages, tools)
+                used[0] += msg.get("usage", {}).get("prompt_tokens", 0)
+                used[1] += msg.get("usage", {}).get("completion_tokens", 0)
                 if not msg.get("tool_calls"):
                     reply = msg.get("content") or reply
                     break
