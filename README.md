@@ -20,3 +20,6 @@ Send the returned token as `Authorization: Bearer <token>`. It lasts 24 hours.
 ## MCP
 Endpoint: `http://localhost:8000/mcp` (Streamable HTTP). Send `Authorization: Bearer <token>`,
 using a token from `/api/eval/token`. To try it: `npx @modelcontextprotocol/inspector`.
+
+## Genie
+Set `GROQ_API_KEY` (and optionally `GROQ_MODEL`), then open `/`. The model has no `place_order` tool; code places the order after you reply yes.

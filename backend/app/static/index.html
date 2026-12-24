@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<style>
+body{margin:0;background:#f3f7f4;color:#17261f;font:16px/1.5 system-ui,sans-serif}
+main{max-width:60rem;margin:auto;padding:1rem;display:flex;gap:1rem;flex-wrap:wrap}
+h1{width:100%;margin:0;color:#0d5c46}#left{flex:2 1 20rem}
+#cart{flex:1 1 14rem;align-self:start;position:sticky;top:1rem;background:#fff;border-top:6px dashed #e8a317;padding:1rem}
+input,select,button{font:inherit;padding:.5rem;border:1px solid #9bb0a5;border-radius:6px;margin:.2rem 0}
+button{background:#0d5c46;color:#fff;cursor:pointer}
+p{white-space:pre-wrap;background:#fff;padding:.5rem .8rem;border-radius:8px}p.me{background:#d8ece2;margin-left:3rem}
+p.tool{background:none;color:#5b6f65;font-size:.85rem;margin:.2rem 0;overflow-wrap:anywhere}
+</style>
+<main><h1>Twiggy Genie</h1><div id="left">
+<div id="auth"><input id="email" placeholder="Email"> <input id="password" type="password" placeholder="Password (8+)">
+<input id="address" placeholder="Delivery address"> <select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option></select>
+<input id="allergens" placeholder="Allergies, comma separated"> <select id="city"></select> <input id="budget" type="number" value="500" aria-label="Default budget">
+<div><button data-to="signup">Sign up</button> <button data-to="login">Log in</button> <button data-to="eval/token">Try as guest</button></div></div>
+<div id="log" aria-live="polite"></div>
+<div id="bar" hidden><input id="text" placeholder="Something spicy under 300, no peanuts" style="width:75%"> <button id="send">Send</button></div>
+</div><aside id="cart">Your cart is empty.</aside></main>
+<script>
+const $=id=>document.getElementById(id);let token;
+for(const c of ["Bengaluru","Mumbai","Delhi","Hyderabad","Chennai","Pune"])$("city").add(new Option(c));
+function say(text,kind=""){const p=document.createElement("p");p.textContent=text;p.className=kind;$("log").append(p);p.scrollIntoView()}
+function cart(c){$("cart").textContent="";if(!c.items.length){$("cart").textContent="Your cart is empty.";return}
+ for(const line of [c.restaurant,...c.items.map(i=>`${i.qty} x ${i.name}  ₹${i.line_total}`),`Total ₹${c.total}`,`About ${c.eta_minutes} min`]){const d=document.createElement("div");d.textContent=line;$("cart").append(d)}}
+for(const b of document.querySelectorAll("[data-to]"))b.onclick=async()=>{
+ const to=b.dataset.to,v=id=>$(id).value.trim();
+ const profile={diet:v("diet"),city:v("city"),budget:+v("budget"),allergens:v("allergens").split(",").map(x=>x.trim()).filter(Boolean)};
+ const body=to=="login"?{email:v("email"),password:v("password")}:to=="signup"?{...profile,email:v("email"),password:v("password"),address:v("address")}:profile;
+ const r=await fetch("/api/"+to,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json();
+ if(!r.ok)return say("Could not sign in: "+JSON.stringify(d.detail));
+ token=d.token;$("auth").hidden=true;$("bar").hidden=false;$("log").textContent="";say("What would you like to eat?")};
+async function send(){const text=$("text").value.trim();if(!text||$("send").disabled)return;$("text").value="";say(text,"me");$("send").disabled=true;
+ try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({message:text})});
+  if(!r.ok)throw Error(r.status);const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
+  for(;;){const{value,done}=await reader.read();if(done)break;buf+=value;const lines=buf.split("\n");buf=lines.pop();
+   for(const l of lines){const e=JSON.parse(l);if(e.type=="tool")say(e.name+" "+JSON.stringify(e.args),"tool");else if(e.type=="cart")cart(e.cart);else say(e.text)}}
+ }catch(e){say("Something went wrong ("+e.message+"). Try again.")}$("send").disabled=false}
+$("send").onclick=send;$("text").onkeydown=e=>{if(e.key=="Enter")send()};
+</script>

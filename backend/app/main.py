@@ -1,12 +1,15 @@
-import asyncio, json, sqlite3, uuid
+import asyncio, json, logging, sqlite3, uuid
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from starlette.routing import Route
 from pydantic import BaseModel, ConfigDict, Field
 from . import commerce, db, mcp_server, orders, simulator
-from .auth import check_password, current_user, get_db, hash_password, make_token, secret, user_from_token
+from . import agent
+from .auth import bearer, check_password, current_user, get_db, hash_password, make_token, secret, user_from_token
 from .domain.guardrails import normalize_allergens
 
 @asynccontextmanager
@@ -163,3 +166,21 @@ def track_order(order_id: str, user=Depends(current_user), con=Depends(get_db)):
 @app.post("/api/orders/{order_id}/cancel")
 def cancel_order(order_id: str, user=Depends(current_user), con=Depends(get_db)):
     return orders.cancel_order(con, user, order_id)
+
+@app.get("/")
+def home():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+class Message(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+@app.post("/api/chat")
+def chat(body: Message, user=Depends(current_user), cred: HTTPAuthorizationCredentials = Depends(bearer)):
+    async def stream():
+        try:
+            async for event in agent.chat(user["id"], cred.credentials, body.message):
+                yield json.dumps(event) + "\n"
+        except Exception:
+            logging.exception("chat failed")
+            yield json.dumps({"type": "reply", "text": "Genie is unavailable right now. Please try again."}) + "\n"
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
